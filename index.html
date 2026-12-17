@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>道しるべに仮名を刻んだ夜</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
@@ -10,6 +10,7 @@
 :root{--acc:#d9442b}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
+body{height:100dvh}
 body{margin:0;background:#141212;color:#eee;font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) auto}
 button{font:inherit;min-height:44px;border-radius:10px;cursor:pointer;border:0}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -30,7 +31,7 @@ button{font:inherit;min-height:44px;border-radius:10px;cursor:pointer;border:0}
 #count{min-width:6em;text-align:center;font-variant-numeric:tabular-nums}
 #ttl{flex-basis:100%;text-align:center;font-size:13px;color:#aaa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-#start{position:fixed;inset:0;z-index:20;background:rgba(14,12,12,.93);display:grid;place-items:center;padding:20px}
+#start{position:fixed;inset:0;z-index:20;background:rgba(14,12,12,.93);display:grid;place-items:center;padding:20px max(20px,env(safe-area-inset-right)) 20px max(20px,env(safe-area-inset-left));overflow:auto}
 #start .in{display:grid;gap:18px;justify-items:center;text-align:center;max-width:420px}
 #start img{width:min(240px,60vw);aspect-ratio:1344/1512;object-fit:cover;border-radius:4px 10px 10px 4px;box-shadow:inset -6px 0 8px -4px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.6)}
 #start h1{margin:0;font-size:clamp(26px,6.5vw,36px);line-height:1.2;font-weight:900}
@@ -38,6 +39,20 @@ button{font:inherit;min-height:44px;border-radius:10px;cursor:pointer;border:0}
 #start .go{background:var(--acc);color:#fff;font-size:19px;font-weight:700;padding:0 28px;min-height:56px}
 #start .quiet{background:transparent;color:#ccc;text-decoration:underline;min-height:40px}
 #start[hidden]{display:none}
+#stage{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
+
+/* スマホを横にしたとき：操作ボタンを右側に縦に並べ、本をできるだけ大きく見せる */
+@media (orientation:landscape) and (max-height:560px){
+  body{grid-template-rows:none;grid-template-columns:minmax(0,1fr) auto}
+  .bar{flex-direction:column;flex-wrap:nowrap;justify-content:center;gap:6px;padding:6px max(8px,env(safe-area-inset-right)) 6px 8px}
+  .bar button{min-height:40px;padding:0 10px;font-size:14px;width:100%}
+  .bar .arr{font-size:18px}
+  #ttl{display:none}
+  #count{min-width:0;font-size:14px}
+  #start .in{grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto auto;max-width:680px;text-align:left;justify-items:start;column-gap:24px;row-gap:12px;align-items:center}
+  #start img{grid-row:1/5;width:auto;height:min(78vh,300px)}
+  #start h1{font-size:clamp(22px,4.5vw,30px)}
+}
 </style>
 </head>
 <body>
@@ -71,6 +86,9 @@ const PAGES=5, RATIO=1344/1512;
 const seq=[],seqPg=[],audio={};
 for(let i=1;i<=PAGES;i++){seq.push(`images/p${i}-1.jpg`,`images/p${i}-2.jpg`);seqPg.push(i,i);audio[i]=`audio/page${i}.mp3`}
 
+// 縦持ち（1ページずつ表示）のとき、音声のどこまで進んだら右半分→左半分へめくるか（0.5＝半分）
+const HALF={1:.5,2:.5,3:.5,4:.5,5:.5};
+
 const $=s=>document.querySelector(s);
 const rtl=true; // 右開き
 let pf=null,idx=0;
@@ -82,7 +100,7 @@ function build(){
   const two=W/H>r*1.3;
   const pw=Math.floor(two?Math.min(W/2,H*r):Math.min(W,H*r)),ph=Math.floor(pw/r);
   const bk=$('#book');bk.style.width=(two?pw*2:pw)+'px';bk.classList.toggle('rtl',rtl);
-  pf=new St.PageFlip(bk,{width:pw,height:ph,size:'fixed',showCover:false,usePortrait:true,startPage:idx,maxShadowOpacity:.45,mobileScrollSupport:false,flippingTime:650,useMouseEvents:false});
+  pf=new St.PageFlip(bk,{width:pw,height:ph,size:'fixed',showCover:false,usePortrait:true,startPage:idx,maxShadowOpacity:.3,mobileScrollSupport:false,flippingTime:650,useMouseEvents:false});
   pf.loadFromHTML(seq.map(u=>{const d=document.createElement('div');d.className='pg';d.innerHTML=`<img src="${u}" alt="">`;return d}));
   pf.on('flip',e=>{idx=e.data;count();onFlip()});
   count();
@@ -96,12 +114,15 @@ const goLeft=()=>rtl?fwd():back(),goRight=()=>rtl?back():fwd();
 
 // ── 音声 ──
 const au=new Audio();au.preload='auto';
-let playing=false,playingPg=null,auto=false,cont=true,at=0;
+let playing=false,playingPg=null,auto=false,cont=true,at=0,midDone=false;
+// 音声を前もって全部読み込んでおき、ページが変わったらすぐ流れるようにする
+const ready={};
+for(const p in audio)fetch(audio[p]).then(r=>r.ok?r.blob():null).then(b=>{if(b)ready[p]=URL.createObjectURL(b)}).catch(()=>{});
 function setPlay(v){playing=v;$('#play').textContent=v?'❚❚ 一時停止':'▶ 音声'}
 function playFor(){
   const p=seqPg[idx];
   if(!audio[p]){au.pause();playingPg=null;return}
-  if(p!==playingPg){au.src=audio[p];playingPg=p}
+  if(p!==playingPg){au.src=ready[p]||audio[p];playingPg=p;midDone=false}
   au.play().catch(()=>setPlay(false));
 }
 function onFlip(){
@@ -112,6 +133,12 @@ au.addEventListener('ended',()=>{
   if(!cont){setPlay(false);return}
   clearTimeout(at);auto=true;fwd();
   at=setTimeout(()=>{if(auto){auto=false;setPlay(false)}},2500);
+});
+// 縦持ちのときは、音声の途中で右半分から左半分へ1枚だけめくる
+au.addEventListener('timeupdate',()=>{
+  if(!playing||!cont||midDone||!pf||pf.getOrientation()!=='portrait')return;
+  const p=playingPg;if(p==null||seqPg[idx]!==p||idx%2!==0||!au.duration)return;
+  if(au.currentTime>au.duration*(HALF[p]||.5)){midDone=true;fwd()}
 });
 au.addEventListener('error',()=>{$('#ttl').textContent=`音声（page${playingPg}.mp3）が見つかりません`;setPlay(false)});
 
